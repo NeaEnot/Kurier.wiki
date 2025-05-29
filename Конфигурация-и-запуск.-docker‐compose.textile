@@ -1,0 +1,86 @@
+Чтобы запустить aspnetcore сервис из docker-compose необходимо указать переменные окружения:
+
+api:
+  image: ${DOCKER_REGISTRY-}api
+  build:
+    context: .
+    dockerfile: Api/Dockerfile
+  environment:
+    - ASPNETCORE_HTTP_PORTS=8080
+    - ASPNETCORE_HTTPS_PORTS=8081
+  ports:
+    - "8080:8080"
+    - "8081:8081"
+
+Также нужно помнить, что есть файл docker-compose.override.yml, который перезаписывает всю секцию. Например, чтобы добавить новую переменную окружения в environment, нужно переписать эту секцию полностью:
+
+api:
+  environment:
+    - ASPNETCORE_ENVIRONMENT=Development
+    - ASPNETCORE_HTTP_PORTS=8080
+    - ASPNETCORE_HTTPS_PORTS=8081
+  volumes:
+    - ${APPDATA}/Microsoft/UserSecrets:/home/app/.microsoft/usersecrets:ro
+    - ${APPDATA}/ASP.NET/Https:/home/app/.aspnet/https:ro
+
+
+Для того, чтобы связать два сервиса, необходимо создать сеть:
+
+networks:
+  apinet:
+    driver: bridge
+    name: apinet
+
+Далее необходимо подключить оба сервиса к этой сети:
+
+userservice:
+  image: ${DOCKER_REGISTRY-}userservice
+  build:
+    context: .
+    dockerfile: UserService/Dockerfile
+  environment:
+    - ASPNETCORE_ENVIRONMENT=Development
+    - ASPNETCORE_HTTP_PORTS=8010
+    - ASPNETCORE_HTTPS_PORTS=8011
+  ports:
+    - "8010:8010"
+    - "8011:8011"
+  networks:
+    - apinet
+
+Общение между сервисами нужно настроить по имени сервисов, обязательно по порту http (если сервис, к которому обращаемся, не настроен на https (а как его настроить на https, я не разобрался)):
+
+{
+  "Routes": [
+    {
+      "DownstreamPathTemplate": "/api/users/{everything}",
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [
+        {
+          "Host": "localhost",
+          "Port": 8010
+        }
+      ],
+      "SwaggerKey": "users",
+      "UpstreamPathTemplate": "/api/users/{everything}",
+      "UpstreamHttpMethod": [ "GET", "POST", "PUT", "DELETE" ],
+      "QoSOptions": {
+        "ExceptionsAllowedBeforeBreaking": 3,
+        "DurationOfBreak": 30000,
+        "TimeoutValue": 10000
+      }
+    }
+  ],
+  "SwaggerEndPoints": [
+    {
+      "Key": "users",
+      "Config": [
+        {
+          "Name": "Users API",
+          "Version": "v1",
+          "Url": "http://localhost:8010/swagger/v1/swagger.json"
+        }
+      ]
+    }
+  ]
+}
