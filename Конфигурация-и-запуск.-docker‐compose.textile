@@ -1,5 +1,6 @@
 Чтобы запустить aspnetcore сервис из docker-compose необходимо указать переменные окружения:
 
+```
 api:
   image: ${DOCKER_REGISTRY-}api
   build:
@@ -11,9 +12,11 @@ api:
   ports:
     - "8080:8080"
     - "8081:8081"
+```
 
 Также нужно помнить, что есть файл docker-compose.override.yml, который перезаписывает всю секцию. Например, чтобы добавить новую переменную окружения в environment, нужно переписать эту секцию полностью:
 
+```
 api:
   environment:
     - ASPNETCORE_ENVIRONMENT=Development
@@ -22,17 +25,20 @@ api:
   volumes:
     - ${APPDATA}/Microsoft/UserSecrets:/home/app/.microsoft/usersecrets:ro
     - ${APPDATA}/ASP.NET/Https:/home/app/.aspnet/https:ro
-
+```
 
 Для того, чтобы связать два сервиса, необходимо создать сеть:
 
+```
 networks:
   apinet:
     driver: bridge
     name: apinet
+```
 
 Далее необходимо подключить оба сервиса к этой сети:
 
+```
 userservice:
   image: ${DOCKER_REGISTRY-}userservice
   build:
@@ -47,9 +53,11 @@ userservice:
     - "8011:8011"
   networks:
     - apinet
+```
 
 Общение между сервисами нужно настроить по имени сервисов, обязательно по порту http (если сервис, к которому обращаемся, не настроен на https (а как его настроить на https, я не разобрался)):
 
+```
 {
   "Routes": [
     {
@@ -84,3 +92,26 @@ userservice:
     }
   ]
 }
+```
+
+Есть ещё один важный момент, который оказался не совсем очевидным. Внутри docker-сети используются внутренние порты, а не внешние. Например, в такой конфигурации postgres, где внутренний порт 5432 прокидывается на внешний 5431, в конфигах сервисов нужно прокидывать внутренний порт, 5432:
+
+```
+postgres.db:
+ container_name: postgres.db
+ image: postgres:12.9
+ environment:
+   POSTGRES_DB: "postgres_db"
+   POSTGRES_USER: "db_admin"
+   POSTGRES_PASSWORD: "12345"
+ ports:
+   - "5431:5432"
+ networks:
+    - apinet
+ volumes:
+   - ./pgdata:/var/lib/postgresql/data 
+```
+
+```
+"PostgresDbConnection": "User ID=db_admin;Password=12345;Server=postgres.db;Port=5432;Database=postgres_db"
+```
